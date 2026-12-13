@@ -99,7 +99,9 @@ function drawBoard(ctx,s){
     ctx.strokeStyle=C.gold; ctx.lineWidth=3; ctx.setLineDash([6,5]);
     ctx.beginPath(); ctx.moveTo(BX+sel.x*TILE+36,BY+sel.y*TILE+36);
     ctx.lineTo(px+36,py+36); ctx.stroke(); ctx.setLineDash([]);
-    ctx.strokeRect(px+8,py+8,TILE-16,TILE-16); }
+    ctx.strokeRect(px+8,py+8,TILE-16,TILE-16);
+    if(f.kills){ box(ctx,px+10,py+2,52,20,'#6a1d0c',C.lava);
+      txt(ctx,f.intoLava?'LAVA ☠':'DIES ☠',px+36,py+13,13,'#ffd9a0','center'); } }
   for(const u of [...s.foes,...s.heroes]) if(u.alive) drawUnit(ctx,s,u);
   for(const e of s.fx){ const [px,py]=tileXY(e.x,e.y);
     txt(ctx,e.text,px+36,py+8-e.t*0.4,17,e.color,'center'); }
@@ -178,19 +180,28 @@ function drawPanel(ctx,s){
     txt(ctx,h.hp+'/'+h.maxHp+' HP',x+w-32,ry+18,17,h.hp>0?C.good:'#ff5544','right'); });
   let cy=y+244;
   if(s.forecast && sel){
-    const f=s.forecast;
-    box(ctx,x+18,cy,w-36,104,'#2e1a0c',C.ember);
-    txt(ctx,'FORECAST — '+(s.mode==='shove'?'Shove ':'Strike ')+f.foe.name,x+32,cy+22,19,C.gold);
-    const line = f.intoLava ? 'Pushed into lava → dies outright'
-      : 'Damage '+f.dmg+(f.collision?' (incl. +3 collision)':'')+' · foe HP '+f.foe.hp+' → '+Math.max(0,f.foe.hp-f.dmg)+(f.kills?' · KILL':'');
-    txt(ctx,line,x+32,cy+50,17,C.bone,'left','normal');
+    const f=s.forecast, after=Math.max(0,f.foe.hp-f.dmg);
+    const foesLeft=s.foes.filter(u=>u.alive).length;
+    const tileName=(tx,ty)=>'ABCDEFGHJ'[tx]+(ty+1);
+    const ground={'^':'high ground','C':'cover','V':'ember vent','#':'basalt'}[s.terrain[f.endY]?.[f.endX]]||'open ground';
+    box(ctx,x+18,cy,w-36,118,'#2e1a0c',C.ember);
+    txt(ctx,'FORECAST — '+sel.name+(s.mode==='shove'?' shoves ':' strikes ')+f.foe.name,x+32,cy+24,19,C.gold);
+    txt(ctx,'DMG '+f.dmg+(f.collision?' (1 + 3 collision)':'')+'  →  '+f.foe.name+' HP '+f.foe.hp+' → '+after+(f.kills?'  ·  DIES':''),
+      x+32,cy+52,18,f.kills?'#ff9a3c':C.bone);
+    const outcome = f.intoLava
+      ? 'Pushed '+f.push+' tiles into LAVA → lava kills '+s.lavaKills+' → '+(s.lavaKills+1)+' · foes '+foesLeft+' → '+(foesLeft-1)
+      : s.mode==='shove'
+        ? 'Pushed '+f.push+' tiles → lands '+tileName(f.endX,f.endY)+' ('+ground+')'+(f.kills?' · foes '+foesLeft+' → '+(foesLeft-1):' · survives at '+after+' HP')
+        : f.kills ? 'KILL → foes left '+foesLeft+' → '+(foesLeft-1)+' · kills '+s.kills+' → '+(s.kills+1)
+          : 'Survives at '+after+' HP'+(f.foe.intent&&f.foe.intent.dmg?' · intent ⚔'+f.foe.intent.dmg+' → '+f.foe.intent.target+' stands':'');
+    txt(ctx,outcome,x+32,cy+80,16,C.bone,'left','normal');
     const reply = s.relics.includes('court') && f.foe.intent && f.foe.intent.dmg
-      ? 'Court Lens: reply would deal '+f.foe.intent.dmg+' to '+f.foe.intent.target+'.'
+      ? 'Court Lens: reply would deal '+f.foe.intent.dmg+' to '+f.foe.intent.target+'. Click foe to confirm.'
       : 'Click the foe again to confirm. Terrain already counted.';
-    txt(ctx,reply,x+32,cy+78,15,C.dim,'left','normal');
-    cy+=118;
-    s.log.slice(-2).forEach((m,i)=>txt(ctx,m,x+22,cy+8+i*22,15,C.bone,'left','normal'));
-    cy+=48;
+    txt(ctx,reply,x+32,cy+104,14,C.dim,'left','normal');
+    cy+=132;
+    s.log.slice(-1).forEach((m)=>txt(ctx,m,x+22,cy+8,15,C.bone,'left','normal'));
+    cy+=30;
   } else {
     txt(ctx,'LOG',x+22,cy+8,14,C.dim);
     s.log.slice(-4).forEach((m,i)=>txt(ctx,m,x+22,cy+34+i*24,15,C.bone,'left','normal'));
