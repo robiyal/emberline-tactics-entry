@@ -27,7 +27,7 @@ canvas.addEventListener('click', e=>{
   }
   if (s.screen==='map'){
     for (const i of mapOptions(s)){ const n=MAP_NODES[i];
-      if (Math.hypot(x-(n.x+90),y-(n.y+40))<62) chooseNode(s,i); }
+      if (Math.hypot(x-(n.x+90),y-(n.y-10))<62) chooseNode(s,i); }
     bannerUntil=Date.now()+2600; return;
   }
   if (s.screen!=='battle') return;
@@ -66,27 +66,46 @@ addEventListener('keydown', e=>{
     if(ready.length){ s.sel=ready[(ready.indexOf(s.sel)+1)%ready.length]; refreshForecast(); } }
 });
 // --- Bot: plays genuine turns with the public action API. ---
-function botHeroTurn(h){
+function botHeroTurn(h, saveFoes=false){
   if (!h.alive || h.acted) return;
   s.sel=h;
   const foes=s.foes.filter(f=>f.alive);
   if(!foes.length) return;
-  // prefer a shove that kills or pushes toward lava
-  s.mode='shove';
-  let t=targetsOf(s,h).sort((a,b)=>damagePreview(s,h,b,'shove').dmg-damagePreview(s,h,a,'shove').dmg)[0];
-  if (t && damagePreview(s,h,t,'shove').dmg>=4){ heroAct(s,h,t); return; }
-  // move toward nearest foe, preferring high ground and vent tiles
+  // 1) Hunt a lava shove: try every reachable tile as the shove origin.
+  const origins=[{x:h.x,y:h.y,cost:0},...moveTiles(s,h)];
+  let plan=null;
+  for(const o of origins){
+    const ox=h.x, oy=h.y; h.x=o.x; h.y=o.y; s.mode='shove';
+    for(const f of targetsOf(s,h)){
+      const p=damagePreview(s,h,f,'shove');
+      if(saveFoes && p.kills && !p.intoLava) continue; // save foes for the lava
+      const score=(p.intoLava?100:0)+(p.endY-f.y)*10+p.dmg-o.cost;
+      if(!plan || score>plan.score) plan={o,f,p,score};
+    }
+    h.x=ox; h.y=oy;
+  }
+  if(plan && (plan.p.intoLava || plan.p.endY>=plan.f.y)){
+    if(plan.o.cost>0) heroMove(s,h,plan.o.x,plan.o.y);
+    s.mode='shove'; heroAct(s,h,plan.f); return;
+  }
+  // 2) Move to stand above the nearest foe, setting up a downward shove.
   const near=foes.slice().sort((a,b)=>dist(h,a)-dist(h,b))[0];
   const tiles=moveTiles(s,h).sort((a,b)=>{
-    const da=Math.abs(a.x-near.x)+Math.abs(a.y-near.y), db=Math.abs(b.x-near.x)+Math.abs(b.y-near.y);
+    const da=Math.abs(a.x-near.x)+Math.abs(a.y-(near.y-1));
+    const db=Math.abs(b.x-near.x)+Math.abs(b.y-(near.y-1));
     return da-db; });
-  const dest=tiles.find(t=>Math.abs(t.x-near.x)+Math.abs(t.y-near.y)<=h.range) || tiles[0];
+  const dest=tiles.find(t=>t.y<s.lavaRow-1) || tiles[0];
   if (dest) heroMove(s,h,dest.x,dest.y);
+  // 3) Shove down if possible now, else strike the weakest in range.
   s.mode='shove';
-  t=targetsOf(s,h)[0];
-  if (t && damagePreview(s,h,t,'shove').intoLava){ heroAct(s,h,t); return; }
+  let t=targetsOf(s,h).filter(f=>{ const p=damagePreview(s,h,f,'shove');
+      return !saveFoes || p.intoLava || !p.kills; })
+    .sort((a,b)=>
+    damagePreview(s,h,b,'shove').endY-damagePreview(s,h,a,'shove').endY)[0];
+  if (t && damagePreview(s,h,t,'shove').endY>=t.y){ heroAct(s,h,t); return; }
   s.mode='strike';
-  t=targetsOf(s,h).sort((a,b)=>a.hp-b.hp)[0];
+  t=targetsOf(s,h).filter(f=>!saveFoes || f.hp>damagePreview(s,h,f,'strike').dmg)
+    .sort((a,b)=>a.hp-b.hp)[0];
   if (t) heroAct(s,h,t);
 }
 function botPlayField(maxRounds){
@@ -102,8 +121,16 @@ if (shot){
   s.banner='';
   if (shot==='1'){ // opening: Kael selected, move tiles + intents visible
     s.sel=s.heroes[0]; s.mode='strike'; refreshForecast();
-  } else if (shot==='2'){ // mid-battle after real bot rounds, lava climbed
-    botPlayField(3);
+  } else if (shot==='2'){ // campaign: win field 1, rest, Ventworks, lava kill
+    botPlayField(30);
+    if(s.screen==='draft') takeUpgrade(s,s.draft[1]);
+    if(s.screen==='map'){ chooseNode(s,2); chooseNode(s,4); }
+    let guard=0;
+    while(s.screen==='battle' && s.lavaKills<1 && guard++<12){
+      for(const h of s.heroes) botHeroTurn(h,true);
+      if(s.screen!=='battle' || s.lavaKills>=1) break;
+      endPlayerTurn(s);
+    }
     if(s.screen==='battle'){ s.sel=s.heroes[1]; s.mode='strike'; refreshForecast();
       if(!s.forecast){ s.sel=s.heroes[0]; refreshForecast(); } }
   } else if (shot==='3'){ // bot wins field 1 -> draft screen
