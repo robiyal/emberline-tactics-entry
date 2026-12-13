@@ -175,3 +175,9 @@ function refusalReport(dir: string, root: 'game' | 'app', caps: DossierCaps, err
     `(buildDossier stopped at the first it met: ${err.message})`,
   ].join('\n');
 }
+
+// EMBERLINE entrypoint: hands game/ and screenshots/ to the grader and
+// writes the dossier. The game itself lives in game/src (engine, render, main).
+export const ENTRY_NAME = 'EMBERLINE — shove them into the rising lava';
+
+export const ENTRY_THESIS = 'Every two rounds the lava climbs one row: shove the enemy into it.';
