@@ -1,8 +1,19 @@
-// EMBERLINE entry point: input, keyboard, and a bot that plays real turns
-// through the same action functions for screenshots (?shot=1..4).
-import { newRun, startField, heroMove, heroAct, endPlayerTurn, takeUpgrade,
-  chooseNode, damagePreview, moveTiles, targetsOf, dist, MAP_NODES, mapOptions } from './engine.js';
+// EMBERLINE entry point: mouse and keyboard input (click hero, blue tile
+// moves, click foe for forecast then again to confirm; 1 strike, 2 shove,
+// Enter end turn, Tab next hero, R restart, H help), the screenshot bot
+// staging frames via ?shot=1..4, and tiny WebAudio ticks on first gesture.
+// Systems live in src/systems/: heroes, foes, boss-warlord, terrain-fields,
+// lava-clock, shove-physics, forecast, intent-telegraph, combat,
+// draft-upgrades, relics, campaign-map, field-setup, run-state.
+import { newRun, moveTiles } from './systems/run-state.js';
+import { startField } from './systems/field-setup.js';
+import { heroMove, heroAct } from './systems/combat.js';
+import { endPlayerTurn } from './systems/lava-clock.js';
+import { takeUpgrade } from './systems/draft-upgrades.js';
+import { chooseNode, MAP_NODES, mapOptions } from './systems/campaign-map.js';
+import { targetsOf, damagePreview } from './systems/forecast.js';
 import { draw, BX, BY, TILE, helpText } from './render.js';
+import { botHeroTurn, botPlayField } from './screenshot-bot.js';
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 let s = newRun(); startField(s,0);
@@ -65,57 +76,6 @@ addEventListener('keydown', e=>{
     const ready=s.heroes.filter(h=>h.alive&&!h.acted);
     if(ready.length){ s.sel=ready[(ready.indexOf(s.sel)+1)%ready.length]; refreshForecast(); } }
 });
-// --- Bot: plays genuine turns with the public action API. ---
-function botHeroTurn(h, saveFoes=false){
-  if (!h.alive || h.acted) return;
-  s.sel=h;
-  const foes=s.foes.filter(f=>f.alive);
-  if(!foes.length) return;
-  // 1) Hunt a lava shove: try every reachable tile as the shove origin.
-  const origins=[{x:h.x,y:h.y,cost:0},...moveTiles(s,h)];
-  let plan=null;
-  for(const o of origins){
-    const ox=h.x, oy=h.y; h.x=o.x; h.y=o.y; s.mode='shove';
-    for(const f of targetsOf(s,h)){
-      const p=damagePreview(s,h,f,'shove');
-      if(saveFoes && p.kills && !p.intoLava) continue; // save foes for the lava
-      const score=(p.intoLava?100:0)+(p.endY-f.y)*10+p.dmg-o.cost;
-      if(!plan || score>plan.score) plan={o,f,p,score};
-    }
-    h.x=ox; h.y=oy;
-  }
-  if(plan && (plan.p.intoLava || plan.p.endY>=plan.f.y)){
-    if(plan.o.cost>0) heroMove(s,h,plan.o.x,plan.o.y);
-    s.mode='shove'; heroAct(s,h,plan.f); return;
-  }
-  // 2) Move to stand above the nearest foe, setting up a downward shove.
-  const near=foes.slice().sort((a,b)=>dist(h,a)-dist(h,b))[0];
-  const tiles=moveTiles(s,h).sort((a,b)=>{
-    const da=Math.abs(a.x-near.x)+Math.abs(a.y-(near.y-1));
-    const db=Math.abs(b.x-near.x)+Math.abs(b.y-(near.y-1));
-    return da-db; });
-  const dest=tiles.find(t=>t.y<s.lavaRow-1) || tiles[0];
-  if (dest) heroMove(s,h,dest.x,dest.y);
-  // 3) Shove down if possible now, else strike the weakest in range.
-  s.mode='shove';
-  let t=targetsOf(s,h).filter(f=>{ const p=damagePreview(s,h,f,'shove');
-      return !saveFoes || p.intoLava || !p.kills; })
-    .sort((a,b)=>
-    damagePreview(s,h,b,'shove').endY-damagePreview(s,h,a,'shove').endY)[0];
-  if (t && damagePreview(s,h,t,'shove').endY>=t.y){ heroAct(s,h,t); return; }
-  s.mode='strike';
-  t=targetsOf(s,h).filter(f=>!saveFoes || f.hp>damagePreview(s,h,f,'strike').dmg)
-    .sort((a,b)=>a.hp-b.hp)[0];
-  if (t) heroAct(s,h,t);
-}
-function botPlayField(maxRounds){
-  let guard=0;
-  while(s.screen==='battle' && guard++<maxRounds){
-    for(const h of s.heroes) botHeroTurn(h);
-    if(s.screen!=='battle') break;
-    endPlayerTurn(s);
-  }
-}
 const shot=new URLSearchParams(location.search).get('shot');
 if (shot){
   s.banner='';
@@ -135,21 +95,21 @@ if (shot){
       s.forecast={ foe:best.f, ...damagePreview(s,mira,best.f,'strike') }; }
     else refreshForecast();
   } else if (shot==='2'){ // campaign: win field 1, rest, Ventworks, lava kill
-    botPlayField(30);
+    botPlayField(s,30);
     if(s.screen==='draft') takeUpgrade(s,s.draft[1]);
     if(s.screen==='map'){ chooseNode(s,2); chooseNode(s,4); }
     let guard=0;
     while(s.screen==='battle' && s.lavaKills<1 && guard++<12){
-      for(const h of s.heroes) botHeroTurn(h,true);
+      for(const h of s.heroes) botHeroTurn(s,h,true);
       if(s.screen!=='battle' || s.lavaKills>=1) break;
       endPlayerTurn(s);
     }
     if(s.screen==='battle'){ s.sel=s.heroes[1]; s.mode='strike'; refreshForecast();
       if(!s.forecast){ s.sel=s.heroes[0]; refreshForecast(); } }
   } else if (shot==='3'){ // bot wins field 1 -> draft screen
-    botPlayField(30);
+    botPlayField(s,30);
   } else if (shot==='4'){ // draft taken -> branching map
-    botPlayField(30);
+    botPlayField(s,30);
     if(s.screen==='draft') takeUpgrade(s,s.draft[0]);
   }
   s.banner=''; s.fx=[];
