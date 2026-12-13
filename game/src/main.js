@@ -119,8 +119,21 @@ function botPlayField(maxRounds){
 const shot=new URLSearchParams(location.search).get('shot');
 if (shot){
   s.banner='';
-  if (shot==='1'){ // opening: Kael selected, move tiles + intents visible
-    s.sel=s.heroes[0]; s.mode='strike'; refreshForecast();
+  if (shot==='1'){ // opening: Mira advances into bow range, forecast live
+    const mira=s.heroes[1]; s.sel=mira; s.mode='strike';
+    let best=null;
+    for(const t of moveTiles(s,mira)){
+      const ox=mira.x, oy=mira.y; mira.x=t.x; mira.y=t.y;
+      for(const f of targetsOf(s,mira)){
+        const p=damagePreview(s,mira,f,'strike');
+        const score=p.dmg*10-t.cost+(s.terrain[t.y][t.x]==='V'?5:0);
+        if(!best || score>best.score) best={t,f,score};
+      }
+      mira.x=ox; mira.y=oy;
+    }
+    if(best){ heroMove(s,mira,best.t.x,best.t.y);
+      s.forecast={ foe:best.f, ...damagePreview(s,mira,best.f,'strike') }; }
+    else refreshForecast();
   } else if (shot==='2'){ // campaign: win field 1, rest, Ventworks, lava kill
     botPlayField(30);
     if(s.screen==='draft') takeUpgrade(s,s.draft[1]);
