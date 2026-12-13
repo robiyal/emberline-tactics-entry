@@ -53,8 +53,22 @@ function drawBoard(ctx,s){
   for(let y=0;y<ROWS;y++) for(let x=0;x<COLS;x++){
     const [px,py]=tileXY(x,y), t=tileAt(s,x,y);
     const lava = y>=s.lavaRow, nextLava = y===s.lavaRow-1;
-    ctx.fillStyle = lava ? '#a62b00' : (x+y)%2 ? '#2a1d15' : '#33241a';
+    ctx.fillStyle = lava ? '#a62b00' : (x+y)%2 ? '#3d2a1c' : '#4a3421';
     ctx.fillRect(px,py,TILE,TILE);
+    if(!lava){ // obsidian texture: cracks, ember specks, stone shards
+      const hsh=(x*37+y*61)%97;
+      ctx.strokeStyle='rgba(20,12,8,0.55)'; ctx.lineWidth=2;
+      ctx.beginPath(); ctx.moveTo(px+8+hsh%20,py+10);
+      ctx.lineTo(px+26+hsh%24,py+30+hsh%14); ctx.lineTo(px+16+hsh%30,py+58); ctx.stroke();
+      ctx.fillStyle='rgba(255,150,60,0.5)';
+      for(let i=0;i<3;i++){ ctx.beginPath();
+        ctx.arc(px+12+((hsh*(i+3))%48), py+14+((hsh*(i+5))%44), 2, 0, 7); ctx.fill(); }
+      if(hsh%3===0){ ctx.fillStyle='rgba(120,90,60,0.65)';
+        ctx.beginPath(); ctx.moveTo(px+50,py+58); ctx.lineTo(px+60,py+38);
+        ctx.lineTo(px+66,py+58); ctx.closePath(); ctx.fill(); }
+      if(y===s.lavaRow-2){ ctx.fillStyle='rgba(255,90,20,0.13)';
+        ctx.fillRect(px,py,TILE,TILE); }
+    }
     if(lava){ ctx.fillStyle='#ff7a26';
       for(let i=0;i<4;i++){ ctx.beginPath();
         ctx.arc(px+14+i*16, py+20+((x*7+i*13)%30), 5+((x+i)%3)*2, 0, 7); ctx.fill(); }
@@ -97,11 +111,13 @@ function drawBoard(ctx,s){
 function drawUnit(ctx,s,u){
   const [px,py]=tileXY(u.x,u.y), cx=px+36, cy=py+34;
   const spent = u.side==='hero' && u.acted;
-  ctx.beginPath(); ctx.arc(cx,cy,27,0,7);
-  ctx.fillStyle=u.side==='hero'?'#17394d':'#4d1d16'; ctx.fill();
+  ctx.beginPath(); ctx.arc(cx,cy+8,30,0,7);
+  ctx.fillStyle='rgba(0,0,0,0.45)'; ctx.fill();
+  ctx.beginPath(); ctx.arc(cx,cy,31,0,7);
+  ctx.fillStyle=u.side==='hero'?'#1d4a66':'#66241a'; ctx.fill();
   ctx.strokeStyle=s.sel===u?C.gold:u.side==='hero'?C.hero:C.foe;
-  ctx.lineWidth=s.sel===u?4:3; ctx.stroke();
-  ctx.save(); ctx.translate(cx,cy); ctx.globalAlpha=spent?0.45:1;
+  ctx.lineWidth=s.sel===u?5:4; ctx.stroke();
+  ctx.save(); ctx.translate(cx,cy); ctx.scale(1.3,1.3); ctx.globalAlpha=spent?0.45:1;
   ctx.fillStyle=u.side==='hero'?C.bone:'#ffb09a'; ctx.strokeStyle=ctx.fillStyle; ctx.lineWidth=4;
   const kind=u.id||u.kind;
   if(kind==='kael'){ // blade knight: sword + shield
@@ -125,6 +141,8 @@ function drawUnit(ctx,s,u){
     ctx.beginPath(); ctx.moveTo(-17,14); ctx.lineTo(-17,-8); ctx.lineTo(-8,2); ctx.lineTo(0,-16);
     ctx.lineTo(8,2); ctx.lineTo(17,-8); ctx.lineTo(17,14); ctx.closePath(); ctx.fill(); }
   ctx.restore();
+  ctx.fillStyle='rgba(10,6,4,0.78)';
+  ctx.fillRect(cx-30,py+TILE-24,60,15);
   txt(ctx,u.name.split(' ').pop(),cx,py+TILE-16,13,C.bone,'center');
   // hp bar
   ctx.fillStyle='#000'; ctx.fillRect(px+8,py+TILE-11,56,7);
@@ -171,6 +189,8 @@ function drawPanel(ctx,s){
       : 'Click the foe again to confirm. Terrain already counted.';
     txt(ctx,reply,x+32,cy+78,15,C.dim,'left','normal');
     cy+=118;
+    s.log.slice(-2).forEach((m,i)=>txt(ctx,m,x+22,cy+8+i*22,15,C.bone,'left','normal'));
+    cy+=48;
   } else {
     txt(ctx,'LOG',x+22,cy+8,14,C.dim);
     s.log.slice(-4).forEach((m,i)=>txt(ctx,m,x+22,cy+34+i*24,15,C.bone,'left','normal'));
@@ -212,14 +232,14 @@ function drawMap(ctx,s){
   for(const [a,b] of MAP_EDGES){ const A=MAP_NODES[a],B=MAP_NODES[b];
     ctx.strokeStyle=opts.includes(b)&&a===s.node?C.gold:'#6a4a30';
     ctx.lineWidth=opts.includes(b)&&a===s.node?5:3; ctx.setLineDash([10,8]);
-    ctx.beginPath(); ctx.moveTo(A.x+90,A.y+40); ctx.lineTo(B.x+90,B.y+40); ctx.stroke(); ctx.setLineDash([]); }
-  MAP_NODES.forEach((n,i)=>{ const cx=n.x+90, cy=n.y+40;
+    ctx.beginPath(); ctx.moveTo(A.x+90,A.y-10); ctx.lineTo(B.x+90,B.y-10); ctx.stroke(); ctx.setLineDash([]); }
+  MAP_NODES.forEach((n,i)=>{ const cx=n.x+90, cy=n.y-10;
     const done=i<s.node|| (i===0&&s.node>0), here=i===s.node, open=opts.includes(i);
     ctx.beginPath(); ctx.arc(cx,cy,here||open?56:48,0,7);
     ctx.fillStyle=n.kind==='boss'?'#6a1d0c':n.kind==='rest'?'#5a4a16':n.kind==='elite'?'#4d2c5a':'#2c3a4d';
     ctx.fill(); ctx.strokeStyle=open?C.gold:here?C.bone:C.line; ctx.lineWidth=open?5:3; ctx.stroke();
     txt(ctx,n.kind==='boss'?'♛':n.kind==='rest'?'+':n.kind==='elite'?'★':'⚔',cx,cy-12,34,C.bone,'center');
-    txt(ctx,n.label,cx,cy+24,12,C.bone,'center');
+    txt(ctx,n.label,cx,cy+24,10,C.bone,'center');
     if(done) txt(ctx,'✓',cx+44,cy-44,26,C.good,'center');
     if(open) txt(ctx,'CLICK TO MARCH',cx,cy+76,15,C.gold,'center');
     if(n.risk) txt(ctx,n.risk,cx,cy+96,14,C.dim,'center','normal'); });
