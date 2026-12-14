@@ -10,6 +10,10 @@ import { log, moveTiles, dist } from './run-state.js';
 import { damagePreview } from './forecast.js';
 import { applyDamage, checkFieldEnd } from './combat.js';
 import { computeIntents } from './intent-telegraph.js';
+import { relicPower } from './relic-catalog.js';
+function lavaDamage(s,u){
+  return u.side==='hero' ? Math.max(1, 8 - relicPower(s,'lavaguard')) : 8;
+}
 export function endPlayerTurn(s){
   if (s.screen!=='battle' || s.over) return;
   s.phase='foe'; s.sel=null; s.forecast=null;
@@ -33,12 +37,12 @@ export function endPlayerTurn(s){
   }
   if (checkFieldEnd(s)) return;
   s.round++; s.phase='player';
-  const every = FIELDS[s.fieldIndex].lavaEvery;
+  const every = (s.fieldDef || FIELDS[s.fieldIndex]).lavaEvery;
   if (s.round>1 && (s.round-1)%every===0 && s.lavaRow>1){
     s.lavaRow--;
     s.banner='THE LAVA CLIMBS'; s.bannerSub='Row ' + (s.lavaRow+1) + ' is molten. Next rise in ' + every + (every===1?' round.':' rounds.');
     log(s,'Lava climbs to row ' + (s.lavaRow+1) + '.');
-    for (const u of [...s.heroes,...s.foes]) if (u.alive && u.y>=s.lavaRow) applyDamage(s,u,8,'lava');
+    for (const u of [...s.heroes,...s.foes]) if (u.alive && u.y>=s.lavaRow) applyDamage(s,u,lavaDamage(s,u),'lava');
   }
   for (const h of s.heroes){ h.moved=false; h.acted=false; }
   if (checkFieldEnd(s)) return;
