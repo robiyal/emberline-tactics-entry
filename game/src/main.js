@@ -4,9 +4,11 @@
 // staging frames via ?shot=1..4, and tiny WebAudio ticks on first gesture.
 // Systems live in src/systems/: heroes, foes, boss-warlord, terrain-fields,
 // lava-clock, shove-physics, forecast, intent-telegraph, combat,
-// draft-upgrades, relics, campaign-map, field-setup, run-state.
+// draft-upgrades (96), relics + relic-catalog (48), foe-variants (36),
+// battlefield-generator (144 Ember Trials), campaign-map, field-setup,
+// run-state. Press T on the map for a generated trial battlefield.
 import { newRun, moveTiles } from './systems/run-state.js';
-import { startField } from './systems/field-setup.js';
+import { startField, startTrial } from './systems/field-setup.js';
 import { heroMove, heroAct } from './systems/combat.js';
 import { endPlayerTurn } from './systems/lava-clock.js';
 import { takeUpgrade } from './systems/draft-upgrades.js';
@@ -67,6 +69,8 @@ addEventListener('keydown', e=>{
   const k=e.key.toLowerCase();
   if (k==='r'){ s=newRun(); startField(s,0); bannerUntil=Date.now()+2600; return; }
   if (k==='h'){ alert(helpText()); return; }
+  if (k==='t' && (s.screen==='map' || s.screen==='over')){
+    startTrial(s, s.trialsCleared + s.kills); bannerUntil=Date.now()+2600; return; }
   if (s.screen==='draft' && ['1','2','3'].includes(k)){ takeUpgrade(s,s.draft[+k-1]); return; }
   if (s.screen!=='battle') return;
   if (k==='1'){ s.mode='strike'; refreshForecast(); }
