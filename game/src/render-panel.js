@@ -5,6 +5,7 @@
 // →after, Court Lens reply damage), the battle log, owned relic effects
 // in writing, and STRIKE (1) / SHOVE (2) / END TURN buttons.
 import { RELICS } from './systems/relics.js';
+import { hasRelicCore } from './systems/relic-catalog.js';
 import { C, txt, box } from './render-kit.js';
 export function drawPanel(ctx,s){
   const x=712,y=118,w=532,h=504;
@@ -43,7 +44,7 @@ export function drawPanel(ctx,s){
         : f.kills ? 'KILL → foes left '+foesLeft+' → '+(foesLeft-1)+' · kills '+s.kills+' → '+(s.kills+1)
           : 'Survives at '+after+' HP'+(f.foe.intent&&f.foe.intent.dmg?' · intent ⚔'+f.foe.intent.dmg+' → '+f.foe.intent.target+' stands':'');
     txt(ctx,outcome,x+32,cy+80,16,C.bone,'left','normal');
-    const reply = s.relics.includes('court') && f.foe.intent && f.foe.intent.dmg
+    const reply = hasRelicCore(s,'court') && f.foe.intent && f.foe.intent.dmg
       ? 'Court Lens: reply would deal '+f.foe.intent.dmg+' to '+f.foe.intent.target+'. Click foe to confirm.'
       : 'Click the foe again to confirm. Terrain already counted.';
     txt(ctx,reply,x+32,cy+104,14,C.dim,'left','normal');
