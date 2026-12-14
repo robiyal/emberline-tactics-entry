@@ -11,6 +11,7 @@ import { damagePreview } from './forecast.js';
 import { shovePath } from './shove-physics.js';
 import { computeIntents } from './intent-telegraph.js';
 import { draftChoices } from './draft-upgrades.js';
+import { hasRelicCore, relicPower, trialRelic } from './relic-catalog.js';
 export function applyDamage(s, def, dmg, source){
   def.hp -= dmg;
   s.fx.push({ x:def.x, y:def.y, text:'-'+dmg, color:'#ffd9a0', t:0 });
@@ -37,28 +38,39 @@ export function heroAct(s,h,foe){
     s.fx.push({ x:foe.x, y:foe.y, text:'SHOVE '+p.push, color:'#ffe9b0', t:0 });
     log(s, h.name + ' shoves ' + foe.name + ' ' + p.push + ' tiles' + (p.intoLava?' into the lava!':p.collision?' into basalt (+3).':'.'));
     applyDamage(s, foe, p.dmg, p.intoLava?'lava':'shove');
-    if (p.intoLava && s.relics.includes('crucible') && foe.alive===false){ h.acted=false; h.moved=false;
+    if (p.intoLava && hasRelicCore(s,'crucible') && foe.alive===false){ h.acted=false; h.moved=false;
       log(s,'Crucible Sigil: ' + h.name + ' acts again.'); }
   } else {
     log(s, h.name + ' strikes ' + foe.name + ' for ' + p.dmg + '.');
     applyDamage(s, foe, p.dmg, 'strike');
-    if (h.id==='pyra') for (const n of s.foes)
-      if (n.alive && n!==foe && Math.abs(n.x-foe.x)+Math.abs(n.y-foe.y)===1){ log(s,'Ember splash burns ' + n.name + ' for 2.'); applyDamage(s,n,2,'splash'); }
+    if (h.id==='pyra'){ const splash = 2 + relicPower(s,'splash');
+      for (const n of s.foes)
+        if (n.alive && n!==foe && Math.abs(n.x-foe.x)+Math.abs(n.y-foe.y)===1){ log(s,'Ember splash burns ' + n.name + ' for ' + splash + '.'); applyDamage(s,n,splash,'splash'); } }
+    const healKill = relicPower(s,'healkill');
+    if (healKill && !foe.alive && h.alive)
+      h.hp = Math.min(h.maxHp, h.hp + healKill);
   }
   s.forecast=null; checkFieldEnd(s); computeIntents(s);
   return true;
 }
 export function checkFieldEnd(s){
   if (s.over) return true;
+  const fieldName = (s.fieldDef || FIELDS[s.fieldIndex]).name;
   if (!s.heroes.some(h=>h.alive)){ s.over=true; s.won=false; s.screen='over';
-    s.banner='THE EMBER DIES'; s.bannerSub='All heroes fell on ' + FIELDS[s.fieldIndex].name + '. Press R to retry.'; return true; }
+    s.banner='THE EMBER DIES'; s.bannerSub='All heroes fell on ' + fieldName + '. Press R to retry.'; return true; }
   if (!s.foes.some(f=>f.alive)){
-    if (s.fieldIndex===4){ s.over=true; s.won=true; s.screen='over';
-      s.banner='EMBERLINE HELD'; s.bannerSub='The Warlord is ash. Kills ' + s.kills + ' · lava kills ' + s.lavaKills + '. Press R to play again.'; return true; }
-    if (s.fieldIndex===2 && !s.relics.includes('crucible')) s.relics.push('crucible');
-    if (s.fieldIndex===3 && !s.relics.includes('court')) s.relics.push('court');
+    if (!s.inTrial && s.fieldIndex===4){ s.over=true; s.won=true; s.screen='over';
+      s.banner='EMBERLINE HELD'; s.bannerSub='The Warlord is ash. Kills ' + s.kills + ' · lava kills ' + s.lavaKills + '. Press T for Ember Trials, R to play again.'; return true; }
+    if (s.inTrial){
+      s.trialsCleared++;
+      const award = trialRelic(s.trial);
+      if (!s.relics.includes(award.id)){ s.relics.push(award.id);
+        log(s, 'Relic won: ' + award.name + ' — ' + award.text); }
+    }
+    if (!s.inTrial && s.fieldIndex===2 && !hasRelicCore(s,'crucible')) s.relics.push('crucible-1');
+    if (!s.inTrial && s.fieldIndex===3 && !hasRelicCore(s,'court')) s.relics.push('court-1');
     s.draft = draftChoices(s); s.screen='draft'; s.sel=null; s.forecast=null;
-    log(s, FIELDS[s.fieldIndex].name + ' cleared.');
+    log(s, fieldName + ' cleared.');
     return true;
   }
   return false;
