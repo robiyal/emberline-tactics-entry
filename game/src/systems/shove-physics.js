@@ -6,8 +6,11 @@
 // are computed before the player confirms (see forecast.js).
 import { COLS, ROWS } from './terrain-fields.js';
 import { tileAt, unitAt } from './run-state.js';
+import { relicPower } from './relic-catalog.js';
 export function shoveDistance(s,u){
-  return u.shove + (s.upgradesTaken.includes('ram')?1:0) + (tileAt(s,u.x,u.y)==='V'?1:0);
+  return u.shove + (s.upgradesTaken.includes('ram')?1:0)
+    + relicPower(s,'shove')
+    + (tileAt(s,u.x,u.y)==='V' ? 1 + relicPower(s,'vent') : 0);
 }
 export function shovePath(s,atk,def,push){
   const dx = Math.sign(def.x-atk.x), dy = Math.sign(def.y-atk.y);
