@@ -9,7 +9,8 @@ import { COLS, ROWS } from './terrain-fields.js';
 let uid = 1;
 export function newRun() {
   return {
-    screen:'battle', fieldIndex:0, node:0, round:1, phase:'player',
+    screen:'battle', fieldIndex:0, fieldDef:null, inTrial:false, trial:0,
+    trialsCleared:0, node:0, round:1, phase:'player',
     heroes: HERO_DEFS.map((d,i)=>({ ...d, uid:uid++, side:'hero', x:1, y:1+i*2,
       maxHp:d.hp, moved:false, acted:false, alive:true })),
     foes:[], terrain:[], lavaRow:ROWS, sel:null, mode:'strike', hover:null,
