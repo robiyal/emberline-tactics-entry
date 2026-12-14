@@ -6,6 +6,7 @@
 // player plans the whole round against the intent telegraphs.
 import { tileAt, dist } from './run-state.js';
 import { shoveDistance, shovePath } from './shove-physics.js';
+import { relicPower } from './relic-catalog.js';
 export function targetsOf(s,u){
   const pool = u.side==='hero' ? s.foes : s.heroes;
   const rng = s.mode==='shove' && u.side==='hero' ? 1 : u.range;
@@ -13,8 +14,11 @@ export function targetsOf(s,u){
 }
 export function damagePreview(s, atk, def, mode){
   let dmg = atk.dmg;
-  if (tileAt(s,atk.x,atk.y)==='^') dmg += 1 + (s.upgradesTaken.includes('lens')?2:0) + (atk.id==='mira'?1:0);
-  if (tileAt(s,def.x,def.y)==='C') dmg -= 2 + (s.upgradesTaken.includes('ward')?2:0);
+  if (atk.side==='hero') dmg += relicPower(s,'dmg');
+  if (tileAt(s,atk.x,atk.y)==='^') dmg += 1 + (s.upgradesTaken.includes('lens')?2:0) + (atk.id==='mira'?1:0)
+    + (atk.side==='hero' ? relicPower(s,'high') : 0);
+  if (tileAt(s,def.x,def.y)==='C') dmg -= 2 + (s.upgradesTaken.includes('ward')?2:0)
+    + (def.side==='hero' ? relicPower(s,'cover') : 0);
   dmg = Math.max(1, dmg);
   if (mode==='shove'){
     const push = shoveDistance(s,atk);
